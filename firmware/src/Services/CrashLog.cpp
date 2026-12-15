@@ -208,7 +208,7 @@ namespace Services
     {
         tasks.spawnTask("crash_log", [this]() {
             saveLoop();
-        }, 1, 4096);
+        }, 1, 2048);
     }
 
     CrashLogInfo CrashLog::info() const

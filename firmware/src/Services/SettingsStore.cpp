@@ -54,7 +54,7 @@ namespace Services
     {
         tasks.spawnTask("settings_save", [this]() {
             saveLoop();
-        }, 1, 4096);
+        }, 1, 3072);
     }
 
     const Config::Engine& SettingsStore::engine() const

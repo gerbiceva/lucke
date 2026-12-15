@@ -108,7 +108,5 @@ raw JSON.
 - More than one WS2815 strip (only SPI2 today; others must use FastLED).
 - sACN: priority merge across sources; on source loss, blank or fade instead
   of holding the last frame.
-- Delete the commented-out BLE transport (`Network/BleTransport.*`); it's in
-  git history.
 - `Config` as pure data is partly done: `Config::Engine` / `Config::Fixture`
   are data + JSON, NVS lives in `Services::SettingsStore`.

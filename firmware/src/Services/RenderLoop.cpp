@@ -23,7 +23,7 @@ namespace Services
         // Below input only, so wake() never waits behind other tasks.
         m_tasks.spawnTask("render", [this]() {
             loop();
-        }, 4, 30000);
+        }, 4, 4096);
     }
 
     void RenderLoop::setMode(Mode mode)

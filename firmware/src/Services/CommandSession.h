@@ -6,7 +6,7 @@
 namespace Services
 {
     // Runs the line-based command protocol over one always-open transport
-    // (serial, BLE): read a line, dispatch it, reply on the same transport.
+    // (serial): read a line, dispatch it, reply on the same transport.
     class CommandSession
     {
     public:

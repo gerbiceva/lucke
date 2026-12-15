@@ -53,15 +53,15 @@ members above it), so the constructor initializer list is the wiring diagram.
 
 | Task | Owner | Prio | Stack | Does |
 |---|---|---|---|---|
-| `input_update` | InputHandler | 5 | 30000 | waits on the sACN socket, drains packets into SyncBuffers, wakes `render` |
-| `render` | RenderLoop | 4 | 30000 | per mode: fixtures `update()` + `show()` when woken or every 250 ms, or the wifi animation (20 ms), or nothing |
-| `tcp_cmd` | TcpListener | 1 | 8192 | accepts one client at a time, line in / line out |
-| `serial_cmd` | CommandSession | 1 | 8192 | same protocol over USB serial |
-| `wifi_monitor` | Connectivity | 1 | 4096 | woken by wifi events, calls listeners on link change |
-| `heartbeat` | Telemetry | 1 | 4096 | UDP broadcast every 500 ms |
-| `report` | Telemetry | 1 | 15000 | every 10 s: serial report and/or UDP report, per flags |
-| `settings_save` | SettingsStore | 1 | 4096 | writes queued fixture records after 1 s of quiet |
-| `crash_log` | CrashLog | 1 | 4096 | every 5 s: saves new Error log lines |
+| `input_update` | InputHandler | 5 | 4096 | waits on the sACN socket, drains packets into SyncBuffers, wakes `render` |
+| `render` | RenderLoop | 4 | 4096 | per mode: fixtures `update()` + `show()` when woken or every 250 ms, or the wifi animation (20 ms), or nothing |
+| `tcp_cmd` | TcpListener | 1 | 6144 | accepts one client at a time, line in / line out |
+| `serial_cmd` | CommandSession | 1 | 6144 | same protocol over USB serial |
+| `wifi_monitor` | Connectivity | 1 | 3072 | woken by wifi events, calls listeners on link change |
+| `heartbeat` | Telemetry | 1 | 3072 | UDP broadcast every 500 ms |
+| `report` | Telemetry | 1 | 4096 | every 10 s: serial report and/or UDP report, per flags |
+| `settings_save` | SettingsStore | 1 | 3072 | writes queued fixture records after 1 s of quiet |
+| `crash_log` | CrashLog | 1 | 2048 | every 5 s: saves new Error log lines |
 
 Priorities: input highest, because the sACN socket queues only 6 packets;
 then render, so a frame never waits behind a command, a save or a report.

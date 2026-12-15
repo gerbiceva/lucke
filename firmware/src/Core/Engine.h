@@ -3,7 +3,6 @@
 #include "Network/Wifi.h"
 #include "Network/UdpBroadcaster.h"
 #include "Network/SerialTransport.h"
-#include "Network/BleTransport.h"
 #include "Commands/CommandDispatcher.h"
 #include "Commands/Handlers/DescribeHandler.h"
 #include "Commands/Handlers/FixturesHandler.h"
@@ -63,7 +62,6 @@ private:
 
     Net::Wifi m_wifi;
     Net::SerialTransport m_serial;
-    // Net::BleTransport m_ble;
 
     Handler::InputManager m_inputs;
     Handler::FixtureManager m_fixtures;

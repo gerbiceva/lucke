@@ -27,8 +27,8 @@ namespace Config
     {
         static constexpr std::string_view version = ENGINE_VERSION;
 
-        bool serial_report_task = true;
-        bool wireless_report_task = true;
+        bool serial_report_task = false;
+        bool wireless_report_task = false;
         bool wifi_animation = false;
 
         std::string ssid{DEFAULT_WIFI_SSID};

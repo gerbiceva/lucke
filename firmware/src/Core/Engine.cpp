@@ -54,9 +54,6 @@ void Engine::init()
     s_log.debug("registering commands");
     registerCommands();
 
-    // s_log.debug("starting BLE");
-    // m_ble.begin("Lucke");
-
     s_log.debug("starting services");
     startServices();
 

@@ -11,7 +11,7 @@ namespace Services
     {
         m_tasks.spawnTask(m_taskName, [this]() {
             loop();
-        }, 1, 8192);
+        }, 1, 6144);
     }
 
     void CommandSession::loop()

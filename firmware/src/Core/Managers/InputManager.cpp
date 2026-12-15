@@ -30,7 +30,7 @@ namespace Handler
             {
                 update();
             }
-        }, 5, 30000);
+        }, 5, 4096);
     }
 
     void InputManager::onFrame(std::function<void()> listener)

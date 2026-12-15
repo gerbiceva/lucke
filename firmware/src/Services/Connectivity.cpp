@@ -50,7 +50,7 @@ namespace Services
 
         m_tasks.spawnTask("wifi_monitor", [this]() {
             loop();
-        }, 1, 4096);
+        }, 1, 3072);
     }
 
     void Connectivity::loop()

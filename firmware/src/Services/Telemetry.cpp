@@ -22,14 +22,14 @@ namespace Services
 
         m_tasks.spawnTask("heartbeat", [this]() {
             heartbeatLoop();
-        }, 1, 4096);
+        }, 1, 3072);
 
         setSerialReport(m_config.serial_report_task);
         setWirelessReport(m_config.wireless_report_task);
 
         m_tasks.spawnTask("report", [this]() {
             reportLoop();
-        }, 1, 15000);
+        }, 1, 4096);
     }
 
     void Telemetry::setSerialReport(bool enable)
