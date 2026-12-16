@@ -120,10 +120,14 @@ public:
 
     // Writes
     std::expected<FixtureUpdate, ApiError> setFixture(uint8_t id, const FixturePatch& patch, Origin from);
-    // Saves the credentials, then reconnects after delayMs so the caller
-    // can still reply over the old link.
-    void setWifi(std::optional<std::string> ssid, std::optional<std::string> password, Origin from,
-                 uint32_t delayMs = 1000);
+    // Adds ssid to the wifi list, or updates it if listed. Omitted password
+    // and priority keep the stored ones (a new network: open, priority 0).
+    // Saves, then hands the list to the wifi after delayMs so the caller can
+    // still reply over the old link.
+    std::expected<void, ApiError> setWifi(std::string ssid, std::optional<std::string> password,
+                                          std::optional<int32_t> priority, Origin from, uint32_t delayMs = 1000);
+    // Drops ssid from the wifi list; the last network can't be removed.
+    std::expected<void, ApiError> removeWifi(const std::string& ssid, Origin from, uint32_t delayMs = 1000);
     void setSerialReport(bool enable, Origin from);
     void setWirelessReport(bool enable, Origin from);
     void setWifiAnimation(bool enable, Origin from);
@@ -138,6 +142,8 @@ public:
 private:
     // Runs fn on a short-lived task after delayMs.
     static void runLater(uint32_t delayMs, std::function<void()> fn);
+    // Sorts, saves, and hands the list to the wifi after delayMs.
+    void applyWifi(std::vector<Config::WifiNetwork> networks, uint32_t delayMs);
 
     Services::SettingsStore& m_settings;
     Handler::FixtureManager& m_fixtures;

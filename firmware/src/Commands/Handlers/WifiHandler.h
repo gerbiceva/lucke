@@ -4,11 +4,11 @@
 
 namespace Commands
 {
-    // "get_wifi" and "set_wifi".
+    // "get_wifi", "set_wifi" and "remove_wifi".
     class WifiHandler : public Interface::CommandHandler
     {
     public:
-        enum class Mode { Get, Set };
+        enum class Mode { Get, Set, Remove };
 
         WifiHandler(API& api, Mode mode);
         Interface::Reply handle(const JsonDocument& req, const Interface::Context& ctx) override;

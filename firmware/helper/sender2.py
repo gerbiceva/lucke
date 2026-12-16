@@ -36,7 +36,7 @@ class ESPClient:
         except json.JSONDecodeError:
             return line
 
-    # ---- commands (protocol 2, see docs/api.md) ----
+    # ---- commands (protocol 3, see docs/api.md) ----
     def describe(self):
         return self.send({"cmd": "describe"})
 
@@ -61,11 +61,16 @@ class ESPClient:
     def get_wifi(self):
         return self.send({"cmd": "get_wifi"})
 
-    def set_wifi(self, ssid: str, password: str = None):
+    def set_wifi(self, ssid: str, password: str = None, priority: int = None):
         req = {"cmd": "set_wifi", "ssid": ssid, "confirm": True}
         if password is not None:
             req["password"] = password
+        if priority is not None:
+            req["priority"] = priority
         return self.send(req)
+
+    def remove_wifi(self, ssid: str):
+        return self.send({"cmd": "remove_wifi", "ssid": ssid, "confirm": True})
 
     def reboot(self):
         return self.send({"cmd": "reboot"}, timeout=2.0)
@@ -115,7 +120,9 @@ def main():
     p.add_argument("--set-setting", nargs=4, metavar=("ID", "OUTPUT", "KEY", "VALUE"),
                    help="VALUE is parsed as JSON (true, 120, \"smooth\")")
 
-    p.add_argument("--wifi", nargs="*", metavar=("SSID", "PASS"))
+    p.add_argument("--wifi", nargs="*", metavar=("SSID", "PASS"),
+                   help="no args: show; SSID [PASS [PRIORITY]]: add or update")
+    p.add_argument("--wifi-remove", metavar="SSID")
     p.add_argument("--settings", action="store_true")
     p.add_argument("--serial-report", metavar="BOOL")
     p.add_argument("--wireless-report", metavar="BOOL")
@@ -171,9 +178,13 @@ def main():
 
     if args.wifi is not None:
         if len(args.wifi) >= 1:
-            pretty(c.set_wifi(args.wifi[0], args.wifi[1] if len(args.wifi) > 1 else None))
+            pretty(c.set_wifi(args.wifi[0], args.wifi[1] if len(args.wifi) > 1 else None,
+                              int(args.wifi[2]) if len(args.wifi) > 2 else None))
         else:
             pretty(c.get_wifi())
+
+    if args.wifi_remove:
+        pretty(c.remove_wifi(args.wifi_remove))
 
     if args.settings:
         pretty(c.get_settings())

@@ -1,8 +1,9 @@
 # Firmware Command API
 
-The firmware speaks protocol 2. Protocol 1 is documented below it for older
+The firmware speaks protocol 3. Protocol 1 is documented below it for older
 clients; [Migrating from protocol 1](#migrating-from-protocol-1) lists every
-breaking change.
+breaking change, [Changes from protocol 2](#changes-from-protocol-2) the
+wifi list.
 
 ## Network Overview
 
@@ -23,7 +24,7 @@ Serial works the same way.
 
 ---
 
-## Protocol 2
+## Protocol 3
 
 Examples assume one 60-LED `StripWS2815` fixture.
 
@@ -66,17 +67,17 @@ Error:
 | `missing_cmd`  | No `cmd` key                                         |
 | `unknown_cmd`  | `cmd` is not a command                               |
 | `missing_arg`  | A required argument is absent (`err.arg` names it)   |
-| `invalid_arg`  | Wrong type or unknown enum value (`err.arg`)         |
-| `out_of_range` | A number is outside its allowed range (`err.arg`)    |
+| `invalid_arg`  | Wrong type, unknown enum value, or bad length (`err.arg`) |
+| `out_of_range` | A number is outside its allowed range, or a list is full (`err.arg`) |
 | `not_found`    | The fixture or other target does not exist           |
-| `forbidden`    | Needs confirmation (`err.arg` is `confirm`), or the setting is read-only (`err.arg` is `settings.<key>`) |
+| `forbidden`    | Needs confirmation (`err.arg` is `confirm`), the setting is read-only (`err.arg` is `settings.<key>`), or it would remove the last wifi network (`err.arg` is `ssid`) |
 
 #### Versions
 
 Two numbers, both in `describe`; only `protocol` is in the heartbeat:
 
-- `version`: the firmware build (`"1.1.0"`). Changes every release.
-- `protocol`: the command API (`2`). Bumped only for a breaking change.
+- `version`: the firmware build (`"1.2.0"`). Changes every release.
+- `protocol`: the command API (`3`). Bumped only for a breaking change.
   Added fields and commands don't bump it; clients ignore what they don't
   know.
 
@@ -102,9 +103,10 @@ Everything in one reply (never the wifi password).
 ```
 -> {"cmd": "describe"}
 <- {"ok": true, "data": {
-     "version": "1.1.0", "protocol": 2, "device_id": "a0b765c3d1e4", "boot_id": "a3f91c20",
+     "version": "1.2.0", "protocol": 3, "device_id": "a0b765c3d1e4", "boot_id": "a3f91c20",
      "settings": {"serial_report": true, "wireless_report": true, "wifi_animation": false},
-     "wifi": {"ssid": "Ledique", "rssi": -55, "local_ip": "192.168.0.140", "connected": true},
+     "wifi": {"ssid": "Ledique", "rssi": -55, "local_ip": "192.168.0.140", "connected": true,
+              "networks": [{"ssid": "Ledique", "priority": 100}]},
      "fixtures": [{"id": 0, "name": "miza", "type": "StripWS2815", "universe": 10,
                    "address": 0, "preset_index": 0, "num_presets": 12,
                    "highlighted": false, "footprint": 180}],
@@ -297,20 +299,48 @@ arrived within the last 2.5 s (E1.31 source-loss timeout).
 <- {"ok": true, "data": [{"type": "SACN", "universe": 10, "packets": 68, "active": true}]}
 ```
 
-### get_wifi / set_wifi
+### get_wifi / set_wifi / remove_wifi
+
+The device keeps a list of up to 8 networks, each with a priority (0-255,
+higher first). It joins the highest-priority one in range.
 
 ```
 -> {"cmd": "get_wifi"}
-<- {"ok": true, "data": {"ssid": "Ledique", "rssi": -54, "local_ip": "192.168.0.140", "connected": true}}
+<- {"ok": true, "data": {"ssid": "Ledique", "rssi": -54, "local_ip": "192.168.0.140", "connected": true,
+     "networks": [{"ssid": "Ledique", "priority": 100}, {"ssid": "lasportiva5", "priority": 50}]}}
 
--> {"cmd": "set_wifi", "ssid": "MyNet", "password": "pass123", "confirm": true}
-<- {"ok": true, "data": {"ssid": "MyNet", ...}}
+-> {"cmd": "set_wifi", "ssid": "MyNet", "password": "pass12345", "priority": 80, "confirm": true}
+<- {"ok": true, "data": {"ssid": "Ledique", ..., "networks": [..., {"ssid": "MyNet", "priority": 80}, ...]}}
+
+-> {"cmd": "remove_wifi", "ssid": "MyNet", "confirm": true}
+<- {"ok": true, "data": {...}}
 ```
 
-`set_wifi` needs `"confirm": true`, otherwise it fails with `forbidden`. It
-saves the credentials, replies, then reconnects after 1 s. `ssid` is required. `password` is optional: omitted keeps the stored one, empty
-sets an open network. The device drops off the network briefly, so the
-reply may not arrive if the new credentials are wrong.
+`ssid` is the network in use (empty while not connected); `networks` is the
+stored list in priority order, without passwords.
+
+`set_wifi` adds `ssid` to the list, or updates it if it's already listed.
+`password` and `priority` are optional: omitted keeps the stored ones (a new
+network is open, priority 0). An empty `password` means an open network,
+otherwise it must be 8-64 bytes. Fails with `out_of_range` when the list is
+full. `remove_wifi` removes `ssid` (`not_found` if it isn't listed); the
+last network can't be removed (`forbidden`).
+
+Both need `"confirm": true`, otherwise they fail with `forbidden`. They save,
+reply, then apply the list after 1 s. If the network in use is still listed
+with the same password, the link stays up (and the device looks for a
+better network right away); otherwise it reconnects from the top of the list,
+so the reply may be the last thing that arrives over the old link.
+
+How the device picks a network:
+
+- At boot it tries the list in order, 10 s each, without scanning first.
+- When every try has failed, it scans and tries only the listed networks in
+  range (all of them if none is in sight, for hidden SSIDs).
+- If the link drops, the driver retries the same network for 10 s, then the
+  device rescans and starts from the best in range.
+- While on a lower-priority network it scans once a minute and switches when
+  a higher one is in range. Each scan stalls traffic for about 1.5 s.
 
 The password is sent in plaintext; use this only on a network you trust.
 
@@ -354,7 +384,7 @@ Saves pending fixture changes, restarts after 1 s.
 ```
 
 Erases all stored settings and fixture records, restarts after 1 s. Changes
-made in that second are not saved. The next boot uses defaults (default wifi,
+made in that second are not saved. The next boot uses defaults (the built-in wifi list,
 universe `id + 1` per fixture). The [crash log](#crash_log--clear_crash_log)
 is kept.
 
@@ -444,7 +474,7 @@ and learns `protocol` before any command. Fixtures are in
 [`describe`](#describe).
 
 ```
-{"protocol": 2, "device_id": "a0b765c3d1e4", "boot_id": "a3f91c20"}
+{"protocol": 3, "device_id": "a0b765c3d1e4", "boot_id": "a3f91c20"}
 ```
 
 `device_id` and `boot_id` are new: `device_id` tells devices apart (see
@@ -457,10 +487,12 @@ Settings only (no password). Sent when `wireless_report` is on and wifi is
 connected. It is a bare object, not an envelope, like the heartbeat.
 
 ```
-{"version": "1.1.0", "protocol": 2, "device_id": "a0b765c3d1e4",
+{"version": "1.2.0", "protocol": 3, "device_id": "a0b765c3d1e4",
  "settings": {"serial_report": true, "wireless_report": true, "wifi_animation": false},
  "ssid": "Ledique"}
 ```
+
+`ssid` is the network in use.
 
 ### Serial report (USB serial, every 10 s)
 
@@ -468,15 +500,25 @@ One line, active when `serial_report` is on. It is exactly `describe`'s `data`
 (not wrapped in an envelope), so one parser covers both.
 
 ```
-{"version": "1.1.0", "protocol": 2, "device_id": "a0b765c3d1e4", "boot_id": "a3f91c20", "settings": {...}, "wifi": {...},
+{"version": "1.2.0", "protocol": 3, "device_id": "a0b765c3d1e4", "boot_id": "a3f91c20", "settings": {...}, "wifi": {...},
  "fixtures": [...], "inputs": [...]}
 ```
 
 ---
 
+### Changes from protocol 2
+
+Protocol 2 clients work unchanged except for wifi:
+
+| Protocol 2 | Protocol 3 |
+|---|---|
+| One stored network; `set_wifi` replaced it | A list of up to 8 networks with priorities; `set_wifi` adds or updates one (`priority` argument), `remove_wifi` drops one |
+| `get_wifi` / `describe` `wifi.ssid`: the stored network | `ssid`: the network in use (empty while not connected), plus `networks: [{ssid, priority}]` |
+| Wireless report `ssid`: the stored network | the network in use |
+
 ### Migrating from protocol 1
 
-| Protocol 1 | Protocol 2 |
+| Protocol 1 | Protocol 3 |
 |---|---|
 | `{"request": ...}` | `{"cmd": ...}` |
 | Five reply shapes (bare, `{status,...}`, `{req,val}`, `{fixtures}`, `{status}`) | One envelope: `{ok, data}` or `{ok:false, err}` |
@@ -494,8 +536,9 @@ One line, active when `serial_report` is on. It is exactly `describe`'s `data`
 | `presets` as `{selected, presets: {groups: [...]}}` | `presets: [{name, settings: [...]}]`; selection is `preset_index` |
 | `outputs[].footprint` (array in `outputs`, number in `description`), `uuid`, `hardware_pin` in `config` | `index`, `footprints` array, `settings` list; no `description` object |
 | `serial_report_task`, `wireless_report_task`, `wifi_animation` commands | `get_settings` / `set_settings` with `serial_report`, `wireless_report`, `wifi_animation` |
-| `wifi` (read and write) | `get_wifi` / `set_wifi` |
-| `wifi` write unconfirmed | `set_wifi` needs `"confirm": true` |
+| `wifi` (read and write) | `get_wifi` / `set_wifi` / `remove_wifi` |
+| `wifi` write unconfirmed | `set_wifi` / `remove_wifi` need `"confirm": true` |
+| `wifi` write replaced the one stored network | a list of up to 8 networks with priorities; `set_wifi` adds or updates one, `remove_wifi` drops one; `get_wifi` adds `networks` |
 | `factory_reset` unconfirmed | needs `"confirm": true` |
 | `factory_reset` | unchanged |
 | `describe` `fixtures: {fixtures: [...]}`, `inputs: {num_inputs, inputs}` | `fixtures: [...]`, `inputs: [...]` |
@@ -509,7 +552,7 @@ One line, active when `serial_report` is on. It is exactly `describe`'s `data`
 Not changed (and why):
 
 - **One client at a time.** Each request is short, so this only matters when a
-  client holds a connection open. Protocol 2 does not change it.
+  client holds a connection open. Protocols 2 and 3 don't change it.
 - **No authentication.** `confirm` stops accidents, not attackers. Anyone on
   the network can still call every command.
 - **OTA password** is still the build-time `OTA_PASSWORD` in `EngineConfig.h`.

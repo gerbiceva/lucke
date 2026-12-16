@@ -12,7 +12,7 @@ namespace
 
 namespace Services
 {
-    Connectivity::Connectivity(const Net::Wifi& wifi, Tasks::Manager& tasks)
+    Connectivity::Connectivity(Net::Wifi& wifi, Tasks::Manager& tasks)
         : m_wifi(wifi), m_tasks(tasks)
     {}
 
@@ -61,6 +61,7 @@ namespace Services
             // The event only says "something changed"; the link state is
             // read here, so a missed or duplicated event can't desync us.
             xSemaphoreTake(m_wake.get(), c_recheckTicks);
+            m_wifi.poll();
 
             bool connected = m_wifi.isConnected();
             if (connected == wasConnected) continue;

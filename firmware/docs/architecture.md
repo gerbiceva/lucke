@@ -18,7 +18,7 @@ Engine (composition root: owns everything, wires it, starts the services)
  ├─ SettingsStore      the only NVS owner: engine settings + fixture records
  │                     + diagnostic records
  ├─ Tasks::Manager     spawns the FreeRTOS tasks
- ├─ Net::Wifi          station connect / reconnect / status
+ ├─ Net::Wifi          joins the best listed network in range, falls back / moves up
  ├─ InputHandler       sACN socket, one SyncBuffer per subscribed universe
  ├─ FixtureHandler     owns the Fixtures, ref-counts their universe span
  ├─ Services
@@ -57,7 +57,7 @@ members above it), so the constructor initializer list is the wiring diagram.
 | `render` | RenderLoop | 4 | 4096 | per mode: fixtures `update()` + `show()` when woken or every 250 ms, or the wifi animation (20 ms), or nothing |
 | `tcp_cmd` | TcpListener | 1 | 6144 | accepts one client at a time, line in / line out |
 | `serial_cmd` | CommandSession | 1 | 6144 | same protocol over USB serial |
-| `wifi_monitor` | Connectivity | 1 | 3072 | woken by wifi events, calls listeners on link change |
+| `wifi_monitor` | Connectivity | 1 | 3072 | woken by wifi events or every 1 s: `Wifi::poll()` (join timeouts, scans), calls listeners on link change |
 | `heartbeat` | Telemetry | 1 | 3072 | UDP broadcast every 500 ms |
 | `report` | Telemetry | 1 | 4096 | every 10 s: serial report and/or UDP report, per flags |
 | `settings_save` | SettingsStore | 1 | 3072 | writes queued fixture records after 1 s of quiet |
@@ -144,7 +144,7 @@ transport (TCP 8888 or serial). See [`api.md`](./api.md).
 - `TcpListener` serves one client at a time, buffers into lines (max 4096
   bytes), and drops a client after 2 s without data.
 - Handlers: `describe`, `fixtures`, `get_fixture`, `set_fixture`, `inputs`,
-  `get_wifi`/`set_wifi`, `get_settings`/`set_settings`, `reboot`,
+  `get_wifi`/`set_wifi`/`remove_wifi`, `get_settings`/`set_settings`, `reboot`,
   `factory_reset`, `logs`, `crash_log`/`clear_crash_log`, `ota`.
 
 ## 6. Persistence (NVS)
@@ -153,7 +153,7 @@ Everything goes through `Services::SettingsStore`.
 
 | Namespace / key | Content | Written |
 |---|---|---|
-| `engine` / `settings` | `Config::Engine` JSON: report flags, `wifi_animation`, `ssid`, `password` | at once, via `update(fn)` |
+| `engine` / `settings` | `Config::Engine` JSON: report flags, `wifi_animation`, `networks` (ssid, password, priority) | at once, via `update(fn)` |
 | `fixtures` / `fixtureN` | fixture config JSON: id, name, type, universe, address, presetIndex, numPresets, highlighted, footprint | queued; written 1 s after the last fixture change |
 | `diag` / `crash` | `{count, last}`: abnormal resets since cleared, and the last one (reason, boot id, version, uptime, core dump summary, log trail) | once at boot, after an abnormal reset |
 | `diag` / `errors` | the last 10 Error lines (≤ 1.5 KB) with their boot ids | at most every 5 s and 12 times a boot |

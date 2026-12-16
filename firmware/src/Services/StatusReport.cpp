@@ -13,7 +13,10 @@ namespace Services
     {
         // Runs on the report task, so read a locked copy of the settings.
         Config::Engine config = m_settings.snapshot();
-        config.password.clear();
+        for (Config::WifiNetwork& net : config.networks)
+        {
+            net.password.clear();
+        }
 
         JsonDocument doc;
         Wire::describe(doc.to<JsonObject>(),
@@ -34,7 +37,7 @@ namespace Services
         obj["protocol"] = PROTOCOL_VERSION;
         obj["device_id"] = Wire::deviceId();
         Wire::settings(obj["settings"].to<JsonObject>(), config);
-        obj["ssid"] = config.ssid;
+        obj["ssid"] = m_wifi.info().ssid;
 
         std::string out;
         serializeJson(doc, out);

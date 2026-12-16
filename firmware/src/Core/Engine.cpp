@@ -24,6 +24,7 @@ Engine::Engine()
       m_inputsHandler(m_api),
       m_getWifiHandler(m_api, Commands::WifiHandler::Mode::Get),
       m_setWifiHandler(m_api, Commands::WifiHandler::Mode::Set),
+      m_removeWifiHandler(m_api, Commands::WifiHandler::Mode::Remove),
       m_rebootHandler(m_api),
       m_factoryResetHandler(m_api),
       m_getSettingsHandler(m_api, Commands::SettingsHandler::Mode::Get),
@@ -49,7 +50,7 @@ void Engine::init()
     m_crashLog.begin(Wire::bootId());
 
     s_log.debug("connecting wifi");
-    m_wifi.connect(config.ssid, config.password);
+    m_wifi.connect(config.networks);
 
     s_log.debug("registering commands");
     registerCommands();
@@ -73,6 +74,7 @@ void Engine::registerCommands()
     m_dispatcher.registerHandler("inputs", &m_inputsHandler);
     m_dispatcher.registerHandler("get_wifi", &m_getWifiHandler);
     m_dispatcher.registerHandler("set_wifi", &m_setWifiHandler);
+    m_dispatcher.registerHandler("remove_wifi", &m_removeWifiHandler);
     m_dispatcher.registerHandler("reboot", &m_rebootHandler);
     m_dispatcher.registerHandler("factory_reset", &m_factoryResetHandler);
     m_dispatcher.registerHandler("get_settings", &m_getSettingsHandler);

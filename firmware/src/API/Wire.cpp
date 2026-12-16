@@ -78,12 +78,19 @@ namespace Wire
         obj["wifi_animation"] = config.wifi_animation;
     }
 
-    void wifi(JsonObject obj, const Net::WifiInfo& info, const std::string& ssid)
+    void wifi(JsonObject obj, const Net::WifiInfo& info, const std::vector<Config::WifiNetwork>& networks)
     {
-        obj["ssid"] = ssid;
+        obj["ssid"] = info.ssid;
         obj["rssi"] = info.rssi;
         obj["local_ip"] = info.ip;
         obj["connected"] = info.connected;
+        JsonArray list = obj["networks"].to<JsonArray>();
+        for (const Config::WifiNetwork& net : networks)
+        {
+            JsonObject item = list.add<JsonObject>();
+            item["ssid"] = net.ssid;
+            item["priority"] = net.priority;
+        }
     }
 
     void describe(JsonObject obj, const DeviceInfo& info)
@@ -93,7 +100,7 @@ namespace Wire
         obj["device_id"] = deviceId();
         obj["boot_id"] = bootId();
         settings(obj["settings"].to<JsonObject>(), info.settings);
-        wifi(obj["wifi"].to<JsonObject>(), info.wifi, info.settings.ssid);
+        wifi(obj["wifi"].to<JsonObject>(), info.wifi, info.settings.networks);
         fixtures(obj["fixtures"].to<JsonArray>(), info.fixtures);
         inputs(obj["inputs"].to<JsonArray>(), info.inputs);
     }

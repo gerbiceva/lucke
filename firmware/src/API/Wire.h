@@ -21,8 +21,8 @@ namespace Wire
     void inputs(JsonArray arr, const Handler::InputsInfo& info);
     // The three report switches, as in get_settings.
     void settings(JsonObject obj, const Config::Engine& config);
-    // ssid comes from the settings, the rest from the live connection.
-    void wifi(JsonObject obj, const Net::WifiInfo& info, const std::string& ssid);
+    // The live connection, plus the stored list (no passwords) in priority order.
+    void wifi(JsonObject obj, const Net::WifiInfo& info, const std::vector<Config::WifiNetwork>& networks);
     // The describe reply's data. Also the serial report.
     void describe(JsonObject obj, const DeviceInfo& info);
     void logs(JsonObject obj, const LogsInfo& info);

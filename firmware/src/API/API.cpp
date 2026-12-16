@@ -80,7 +80,10 @@ DeviceInfo API::describe() const
 Config::Engine API::settings() const
 {
     Config::Engine config = m_settings.snapshot();
-    config.password.clear();
+    for (Config::WifiNetwork& net : config.networks)
+    {
+        net.password.clear();
+    }
     return config;
 }
 
@@ -235,21 +238,54 @@ std::expected<FixtureUpdate, ApiError> API::setFixture(uint8_t id, const Fixture
     return FixtureUpdate{std::move(info), changed, rebooting};
 }
 
-void API::setWifi(std::optional<std::string> ssid, std::optional<std::string> password, Origin from,
-                  uint32_t delayMs)
+std::expected<void, ApiError> API::setWifi(std::string ssid, std::optional<std::string> password,
+                                           std::optional<int32_t> priority, Origin from, uint32_t delayMs)
 {
-    if (!ssid && !password) return;
+    // 802.11 limits.
+    if (ssid.empty() || ssid.size() > 32)
+        return std::unexpected(ApiError::invalidArg("ssid", "ssid must be 1-32 bytes"));
+    if (password && !password->empty() && (password->size() < 8 || password->size() > 64))
+        return std::unexpected(ApiError::invalidArg("password", "password must be empty (open) or 8-64 bytes"));
+    if (priority && (*priority < 0 || *priority > 255))
+        return std::unexpected(ApiError::outOfRange("priority", "priority must be 0-255"));
 
-    m_settings.update([&](Config::Engine& c) {
-        if (ssid) c.ssid = std::move(*ssid);
-        if (password) c.password = std::move(*password);
-    });
-    Config::Engine config = m_settings.snapshot();
-    s_log.info("wifi settings changed via %.*s, ssid '%s'", static_cast<int>(from.size()), from.data(),
-               config.ssid.c_str());
+    std::vector<Config::WifiNetwork> networks = m_settings.snapshot().networks;
+    auto it = std::ranges::find(networks, ssid, &Config::WifiNetwork::ssid);
+    if (it == networks.end())
+    {
+        if (networks.size() >= MAX_WIFI_NETWORKS)
+            return std::unexpected(ApiError::outOfRange("ssid", "wifi list is full, remove a network first"));
+        it = networks.insert(networks.end(), Config::WifiNetwork{ssid});
+    }
+    if (password) it->password = std::move(*password);
+    if (priority) it->priority = static_cast<uint8_t>(*priority);
 
-    runLater(delayMs, [this, ssid = config.ssid, password = config.password]() {
-        m_wifi.reconnect(ssid, password);
+    s_log.info("wifi '%s' set via %.*s, priority %u", ssid.c_str(), static_cast<int>(from.size()), from.data(),
+               it->priority);
+    applyWifi(std::move(networks), delayMs);
+    return {};
+}
+
+std::expected<void, ApiError> API::removeWifi(const std::string& ssid, Origin from, uint32_t delayMs)
+{
+    std::vector<Config::WifiNetwork> networks = m_settings.snapshot().networks;
+    auto it = std::ranges::find(networks, ssid, &Config::WifiNetwork::ssid);
+    if (it == networks.end()) return std::unexpected(ApiError::notFound("ssid", "network not in the wifi list"));
+    if (networks.size() == 1)
+        return std::unexpected(ApiError::forbidden("ssid", "can't remove the last network"));
+    networks.erase(it);
+
+    s_log.info("wifi '%s' removed via %.*s", ssid.c_str(), static_cast<int>(from.size()), from.data());
+    applyWifi(std::move(networks), delayMs);
+    return {};
+}
+
+void API::applyWifi(std::vector<Config::WifiNetwork> networks, uint32_t delayMs)
+{
+    Config::sortByPriority(networks);
+    m_settings.update([&networks](Config::Engine& c) { c.networks = networks; });
+    runLater(delayMs, [this, networks = std::move(networks)]() mutable {
+        m_wifi.setNetworks(std::move(networks));
     });
 }
 

@@ -10,21 +10,32 @@ namespace Commands
 
     Interface::Reply WifiHandler::handle(const JsonDocument& req, const Interface::Context& ctx)
     {
-        if (m_mode == Mode::Set)
+        if (m_mode != Mode::Get)
         {
             auto ssid = optString(req, "ssid");
-            auto password = optString(req, "password");
             if (!ssid) return std::unexpected(ssid.error());
-            if (!password) return std::unexpected(password.error());
             if (!*ssid) return missing("ssid");
             if (auto ok = requireConfirm(req); !ok) return std::unexpected(ok.error());
 
-            // Reconnects after a delay, so the reply still gets out on the old link.
-            m_api.setWifi(std::move(*ssid), std::move(*password), ctx.from);
+            // Applied after a delay, so the reply still gets out on the old link.
+            std::expected<void, ApiError> result;
+            if (m_mode == Mode::Set)
+            {
+                auto password = optString(req, "password");
+                auto priority = optInt(req, "priority");
+                if (!password) return std::unexpected(password.error());
+                if (!priority) return std::unexpected(priority.error());
+                result = m_api.setWifi(std::move(**ssid), std::move(*password), *priority, ctx.from);
+            }
+            else
+            {
+                result = m_api.removeWifi(**ssid, ctx.from);
+            }
+            if (!result) return fail(result.error());
         }
 
         Interface::Success reply;
-        Wire::wifi(reply.data.to<JsonObject>(), m_api.wifi(), m_api.settings().ssid);
+        Wire::wifi(reply.data.to<JsonObject>(), m_api.wifi(), m_api.settings().networks);
         return reply;
     }
 }

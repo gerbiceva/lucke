@@ -56,7 +56,7 @@ def _send(host: str, req: dict, timeout: float) -> dict:
 def request(host: str, cmd: str, timeout: float = 5, **args) -> dict:
     """Sends one command, returns its data. Raises ValueError on an error reply.
 
-    Speaks protocol 2 ({"cmd": ...}). A protocol 1 device (the firmware being
+    Speaks protocol 2+ ({"cmd": ...}). A protocol 1 device (the firmware being
     replaced) answers that with "missing cmd", so the command is sent again in
     the old form, and its bare reply is returned as the data."""
     reply = _send(host, {"cmd": cmd, **args}, timeout)
